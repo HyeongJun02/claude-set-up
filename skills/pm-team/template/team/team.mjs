@@ -45,7 +45,7 @@ function loadTeam() {
   try { team = JSON.parse(read(path.join(DIR, 'team.json')) || '{}'); } catch { /* 고치는 중일 수 있다 */ }
   team.roles = (team.roles ?? []).map((r) => {
     const f = parseRole(read(path.join(AGENTS, `${r.id}.md`)));
-    return { ...r, desc: r.desc ?? f.description, model: f.model || 'inherit', effort: f.effort || '', tools: f.tools || '', skills: f.skills || '' };
+    return { ...r, desc: r.desc ?? f.description, model: f.model || 'inherit', effort: f.effort || '', tools: f.tools || '', skills: [...(f.skills ? f.skills.split(/,\s*/).map((s) => `${s} (항상)`) : []), ...(r.uses ?? [])].join(', ') };
   });
   return team;
 }
@@ -72,9 +72,11 @@ export function compute(events) {
       runs.push({ agent: e.agent, role, id: e.id, title: e.title, t: e.t, session: e.session, file: e.file, open: true });
       if (e.from === 'pm') { move('doing', { who: role }); pm = { model: e.pmModel ?? pm.model, effort: e.pmEffort ?? pm.effort }; }
     } else if (e.e === 'report' || e.e === 'lost') {
-      const mine = runs.filter((r) => r.agent === e.agent);
+      // e.tab: 에이전트가 아니라 다른 탭이 보내온 답장
+      const mine = runs.filter((r) => (e.tab ? !r.agent && r.id === e.id : r.agent === e.agent));
+      if (e.tab && !mine.length) { e.role = e.tab; continue; }
       if (!mine.length) { e.skip = true; continue; } // 팀이 넘긴 일이 아니다
-      e.role = mine.at(-1).role;
+      e.role = e.tab ?? mine.at(-1).role;
       e.id = mine.at(-1).id;
       for (const r of mine) if (r.open) Object.assign(r, { open: false, end: e.t, lost: e.e === 'lost' });
       if (e.tokens) tokens[e.agent] = { role: e.role, ...e.tokens };
@@ -154,6 +156,7 @@ export function hookEvents(h, events) {
   const res = h.tool_response ?? {};
   const inp = h.tool_input ?? {};
   const from = h.agent_type || 'pm';
+  const pms = new Set(events.filter((e) => e.e === 'pm').map((e) => e.session)); // /pm 을 친 탭들
   const who = { session, from, ...(from === 'pm' && { pmModel: h.model, pmEffort: h.effort?.level }) };
   switch (h.hook_event_name) {
     case 'PostToolUse':
@@ -164,6 +167,10 @@ export function hookEvents(h, events) {
         return out;
       }
       if (h.tool_name === 'SendMessage' && res.success !== false) {
+        if (from === 'pm' && pms.size && !pms.has(session)) {
+          const tab = events.findLast((e) => e.e === 'tab' && e.session === session)?.name ?? '다른 탭';
+          return [{ e: 'report', session, tab, id: taskNo(inp.message, inp.summary), text: clip(inp.message, 8000) }];
+        }
         const target = res.resumedAgentId || inp.to;
         const known = events.some((e) => e.e === 'handoff' && e.agent === target);
         return [{ e: 'handoff', ...who, ...(known ? { agent: target, file: agentFile(h, target) } : { to: inp.to }), id: taskNo(inp.message, inp.summary), title: inp.summary || clip(inp.message, 60), text: clip(inp.message, 8000) }];
@@ -176,8 +183,13 @@ export function hookEvents(h, events) {
       // 중간에 멈춘 에이전트는 SubagentStop 없이 이 알림으로만 온다
       if (p.trimStart().startsWith('<task-notification>'))
         return [...p.matchAll(/<task-id>([^<]+)<\/task-id>[\s\S]*?<status>([^<]+)<\/status>/g)].filter((m) => m[2] !== 'completed').map((m) => ({ e: 'lost', session, agent: m[1], text: m[2] }));
-      const text = p.replace(/<(ide_\w+)>[\s\S]*?<\/\1>/g, '').replace(/^\s*\/pm\b/, '').trim();
-      return text ? [{ e: 'said', session, text: clip(text, 8000) }] : [];
+      const plain = p.replace(/<(ide_\w+)>[\s\S]*?<\/\1>/g, '').trim();
+      const text = plain.replace(/^\/pm(?=\s|$)/, '').trim();
+      const out = text !== plain && !pms.has(session) ? [{ e: 'pm', session }] : [];
+      // 사용자의 말은 PM 탭에서 한 것만 남긴다
+      if (out.length || pms.has(session)) return text ? [...out, { e: 'said', session, text: clip(text, 8000) }] : out;
+      const name = h.session_title;
+      return name && events.findLast((e) => e.e === 'tab' && e.session === session)?.name !== name ? [{ e: 'tab', session, name }] : [];
     }
     case 'SessionStart':
     case 'SessionEnd': {
@@ -193,7 +205,7 @@ export function hookEvents(h, events) {
 function hook() {
   try {
     const out = hookEvents(JSON.parse(fs.readFileSync(0, 'utf8')), jsonLines(read(LOG)));
-    if (out.length) { append(...out); if (out.some((e) => e.e !== 'said')) writeBoard(); }
+    if (out.length) { append(...out); if (out.some((e) => !['said', 'pm', 'tab'].includes(e.e))) writeBoard(); }
   } catch (err) {
     // 기록이 실패해도 Claude의 일은 막지 않는다
     try { fs.appendFileSync(path.join(DIR, 'error.log'), `${new Date().toISOString()} ${err.stack}\n`); } catch { /* 어쩔 수 없다 */ }
@@ -225,6 +237,13 @@ function list() {
   console.log(lines.length ? lines.join('\n') : '남은 일이 없습니다.');
 }
 
+function begin() {
+  const team = loadTeam();
+  console.log([`[팀] ${team.name ?? ''}${team.goal ? ': ' + team.goal : ''} (동시에 ${team.limits?.parallel ?? 3}명까지)`,
+    ...team.roles.map((r) => `  ${r.id} (${r.label}) ${r.model} ${r.effort} - ${clip(r.desc, 80)}`)].join('\n'));
+  list();
+}
+
 function setRole(id, pairs) {
   if (id === 'pm') fail('PM은 지금 이 대화입니다. /model 과 /effort 로 바꿉니다.');
   if (!loadTeam().roles.some((r) => r.id === id)) fail(`"${id}" 역할이 없습니다. 있는 역할: ${loadTeam().roles.map((r) => r.id).join(', ')}`);
@@ -252,6 +271,7 @@ function openBoard() {
 }
 
 const HELP = `node .claude/team/team.mjs <명령>
+  begin                     팀 구성과 남은 일 (/pm 이 처음에 부른다)
   add "제목" ["제목2" …]      할 일에 넣기 (사용자의 말은 훅이 자동으로 붙인다)
   start <번호>               PM이 직접 하는 일로 시작
   hold <번호> "질문"          내가 정할 것으로
@@ -285,6 +305,7 @@ function main([cmd, ...args]) {
     case 'done': append({ e: 'done', id: task().id, title: task().title, text }); break;
     case 'move': if (!['todo', 'doing'].includes(args[1])) fail('move <번호> todo|doing'); append({ e: 'move', id: task().id, to: args[1] }); break;
     case 'drop': append({ e: 'move', id: task().id, to: 'dropped' }); break;
+    case 'begin': return begin();
     case 'list': return list();
     case 'show': {
       const t = task();

@@ -156,7 +156,7 @@ function roleCard(r) {
   return el('div', { className: 'role' + (w ? ' on' : '') },
     el('div', { className: 'top' }, el('h2', {}, r.label), w ? live(w.t) : tokens(r.tokens)),
     el('div', { className: 'now' + (w ? '' : ' dim') }, w ? r.working.map((x) => el('div', {}, x.id ? `#${x.id} ` : '', noTag(x.title))) : '쉬는 중'),
-    r.guest ? el('span', { className: 'dim small' }, '팀에 없는 에이전트나 다른 탭') : el('div', { className: 'set' }, picker(r, 'model', MODELS), picker(r, 'effort', EFFORTS)));
+    r.guest ? el('span', { className: 'dim small' }, '팀 밖 에이전트나 다른 탭') : el('div', { className: 'set' }, picker(r, 'model', MODELS), picker(r, 'effort', EFFORTS)));
 }
 function pmCard() {
   const c = D.counts, review = D.tasks.filter((t) => t.phase === 'review');
@@ -187,7 +187,7 @@ function logRow(e) {
 function teamView() {
   const tr = (...c) => el('tr', {}, c.map((x) => el('td', {}, x || el('span', { className: 'dim' }, '없음'))));
   return [
-    el('section', {}, el('h2', {}, '역할'), el('div', { className: 'wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['역할', '하는 일', '모델', 'effort', '도구', '항상 넣는 스킬', '토큰'].map((x) => el('th', {}, x)))),
+    el('section', {}, el('h2', {}, '역할'), el('div', { className: 'wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['역할', '하는 일', '모델', 'effort', '도구', '스킬', '토큰'].map((x) => el('th', {}, x)))),
       el('tbody', {}, D.roles.filter((r) => !r.guest).map((r) => tr(el('b', {}, r.label), r.desc, r.model === 'inherit' ? 'PM과 같게' : r.model, r.effort || '기본값', r.tools || '전부', r.skills, r.tokens && short(r.tokens.in + r.tokens.out))))))),
     el('section', {}, el('h2', {}, '토큰을 줄이는 설정'), el('ul', {}, D.limits.parallel && el('li', {}, `동시에 ${D.limits.parallel}명까지만 일합니다`), el('li', {}, '이 상황판의 기록은 훅이 해서 토큰이 들지 않습니다'), D.saving.map((s) => el('li', {}, s)))),
     el('section', {}, el('h2', {}, '쓰는 법'), el('ul', {},

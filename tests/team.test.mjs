@@ -88,7 +88,7 @@ test('설정 바꾸기는 머리말만 고치고, 틀린 값은 막는다', () =
   assert.equal(p.run('set', 'builder', 'model=haiku', 'effort=low').status, 0);
   const text = fs.readFileSync(file, 'utf8');
   assert.match(text, /^model: haiku$/m); assert.match(text, /^effort: low$/m); assert.match(text, /본문 model: opus/);
-  assert.equal(p.board().roles[0].effort, 'low'); assert.equal(p.board().roles[0].skills, 'a, b');
+  assert.equal(p.board().roles[0].effort, 'low'); assert.equal(p.board().roles[0].skills, 'a (항상), b (항상)');
   for (const bad of [['builder', 'model=gpt'], ['builder', 'tools=x'], ['없음', 'model=opus'], ['pm', 'model=opus'], ['builder']]) assert.equal(p.run('set', ...bad).status, 1);
   assert.equal(fs.readFileSync(file, 'utf8'), text);
   assert.equal(p.run('done', '9', 'x').status, 1);
@@ -103,4 +103,22 @@ test('동시에 40개를 써도 기록과 번호가 안 깨진다', async () => 
   assert.equal(lines.map((l) => JSON.parse(l)).length, 40);
   assert.equal(p.board().counts.todo, 40);
   assert.deepEqual(fs.readdirSync(p.dir).filter((f) => f.endsWith('.tmp')), []);
+});
+
+test('/pm 을 친 탭의 말만 남기고, 다른 탭의 답장은 그 탭 이름으로 찍는다', () => {
+  const p = project();
+  const log = () => fs.existsSync(path.join(p.dir, 'log.jsonl')) ? fs.readFileSync(path.join(p.dir, 'log.jsonl'), 'utf8') : '';
+  p.hook({ hook_event_name: 'UserPromptSubmit', prompt: '/pm-team 책방' });
+  p.hook({ hook_event_name: 'UserPromptSubmit', session_id: 'S2', session_title: 'Design', prompt: '비밀 이야기' });
+  assert.ok(!log().includes('비밀') && !log().includes('책방') && !log().includes('"e":"pm"'));
+  p.hook({ hook_event_name: 'UserPromptSubmit', prompt: '/pm 로고 그려줘' });
+  p.run('add', '로고');
+  assert.equal(p.board().tasks[0].said, '로고 그려줘');
+  const send = (session_id, to, message) => p.hook({ hook_event_name: 'PostToolUse', session_id, tool_name: 'SendMessage', tool_input: { to, message }, tool_response: { success: true } });
+  send('S1', 'Design', '#1 로고 그려줘');
+  assert.equal(p.board().tasks[0].phase, 'working');
+  send('S2', 'PM', '#1 다 그렸어');
+  assert.equal(p.board().tasks[0].phase, 'review');
+  assert.equal(p.board().log[0].role, 'Design');
+  assert.match(p.run('begin').stdout, /builder \(만들기\) opus[\s\S]*#1 로고 · Design · 보고 옴/);
 });
