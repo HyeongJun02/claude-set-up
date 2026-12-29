@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>상황판</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f3f5f4, #141817);
+  --card: light-dark(#ffffff, #1d2321);
+  --line: light-dark(#dbe1de, #313a37);
+  --ink: light-dark(#17201d, #e6ebe9);
+  --dim: light-dark(#5a6863, #97a5a0);
+  --work: light-dark(#0b7a5b, #46c79f);
+  --work-bg: light-dark(#e4f4ee, #17332a);
+  --ask: light-dark(#a34a00, #ffb066);
+  --ask-bg: light-dark(#fff1e2, #38270f);
+  --bad: light-dark(#b3261e, #ff8f86);
+  font: 15px/1.5 Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
+main, header { max-width: 1320px; margin: 0 auto; padding: 0 24px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding-top: 20px; padding-bottom: 16px; }
+h1 { font-size: 20px; margin: 0; }
+h2 { font-size: 15px; margin: 0; }
+.dim { color: var(--dim); }
+.small { font-size: 13px; }
+.num { font-variant-numeric: tabular-nums; }
+nav { margin-left: auto; display: flex; gap: 4px; }
+button, select { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; min-height: 32px; }
+button { cursor: pointer; }
+nav button { border-color: transparent; background: none; }
+nav button[aria-pressed=true] { background: var(--card); border-color: var(--line); font-weight: 600; }
+:focus-visible { outline: 2px solid var(--work); outline-offset: 2px; }
+section { margin-bottom: 28px; }
+
+/* 역할 */
+#roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.role { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.role.on { border-color: var(--work); box-shadow: 0 0 0 1px var(--work); background: var(--work-bg); }
+.role .now { flex: 1; min-height: 45px; }
+.role.on .now { font-weight: 600; }
+.role .set { display: flex; gap: 6px; }
+.role select { flex: 1; min-width: 0; font-size: 13px; padding: 2px 4px; }
+.top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+
+/* 큐 */
+#queue { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.col > .top { padding: 0 2px 8px; }
+.list { display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow-y: auto; padding: 1px; }
+.task { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; }
+.task summary, .row summary { cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+.hold .task { border-color: var(--ask); background: var(--ask-bg); }
+.hold h2, .ask { color: var(--ask); }
+.ask { font-weight: 600; }
+.ok { color: var(--work); }
+.bad { color: var(--bad); }
+.none { border: 1px dashed var(--line); border-radius: 8px; padding: 9px 12px; }
+.full { white-space: pre-wrap; border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; max-height: 320px; overflow-y: auto; }
+
+/* 기록 */
+#log { background: var(--card); border: 1px solid var(--line); border-radius: 10px; margin-top: 8px; }
+.row { padding: 7px 14px; border-top: 1px solid var(--line); }
+.row:first-child { border-top: 0; }
+.row summary { display: grid; grid-template-columns: 84px 170px minmax(0, 1fr); gap: 12px; }
+.row .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 구성 */
+.wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px; margin-top: 8px; }
+table { border-collapse: collapse; width: 100%; min-width: 760px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 14px; border-top: 1px solid var(--line); }
+thead th { border-top: 0; color: var(--dim); font-weight: 500; font-size: 13px; }
+ul { margin: 8px 0 0; padding-left: 20px; }
+code { font: 13px/1.5 ui-monospace, Consolas, monospace; }
+
+#copy { position: sticky; bottom: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; background: var(--ink); color: var(--bg); border-radius: 10px; padding: 10px 14px; margin: 0 auto 16px; max-width: 760px; }
+#copy code { flex: 1 1 260px; white-space: pre-wrap; }
+#copy button { color: var(--ink); }
+[hidden] { display: none !important; }
+@media (max-width: 900px) { #queue { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) {
+  main, header { padding-left: 14px; padding-right: 14px; }
+  #queue { grid-template-columns: minmax(0, 1fr); }
+  .row summary { grid-template-columns: 1fr auto; gap: 0 12px; }
+  .row .what { grid-column: 1 / -1; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="name">상황판</h1>
+  <span id="goal" class="dim"></span>
+  <nav><button id="tab-now" aria-pressed="true">상황</button><button id="tab-team" aria-pressed="false">구성</button></nav>
+</header>
+<main>
+  <p id="empty" class="dim">아직 기록이 없습니다. Claude Code에서 <code>/pm</code>을 치고 일을 부탁해 보세요.</p>
+  <div id="now" hidden>
+    <section id="roles" aria-label="역할"></section>
+    <section id="queue" aria-label="할 일 목록"></section>
+    <section><div class="top"><h2>주고받은 기록</h2><span class="dim small">누르면 전체 내용</span></div><div id="log"></div></section>
+  </div>
+  <div id="team" hidden></div>
+  <div id="copy" hidden><code></code><button>복사</button></div>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+// 기록에는 아무 글이나 들어올 수 있으므로 항상 textContent로만 넣는다
+function el(tag, props = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) if (v !== undefined) k in n ? (n[k] = v) : n.setAttribute(k, v);
+  n.append(...kids.flat().filter((x) => x !== undefined && x !== null && x !== false && x !== ''));
+  return n;
+}
+const MODELS = ['opus', 'sonnet', 'haiku', 'fable', 'inherit'], EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const COLS = [['todo', '할 일'], ['doing', '진행 중'], ['hold', '내가 정할 것'], ['done', '완료']];
+let D, seen = '', want = {};
+
+const clock = (t) => { const d = new Date(t), hm = d.toTimeString().slice(0, 5); return d.toDateString() === new Date().toDateString() ? hm : `${d.getMonth() + 1}/${d.getDate()} ${hm}`; };
+const since = (t) => { const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? '방금 시작' : m < 60 ? `${m}분째` : `${Math.floor(m / 60)}시간 ${m % 60}분째`; };
+const live = (t) => el('span', { 'data-since': t, className: 'dim small num' }, since(t));
+const label = (id) => (!id || id === 'pm' ? 'PM' : D.roles.find((r) => r.id === id)?.label ?? id);
+const short = (n) => (n >= 1e8 ? (n / 1e8).toFixed(1) + '억' : n >= 1e4 ? (n / 1e4).toFixed(n < 1e5 ? 1 : 0) + '만' : String(n));
+const tokens = (u) => u && (u.in || u.out) ? el('span', { className: 'dim small num', title: `새로 읽은 것 ${u.in.toLocaleString()}\n쓴 것 ${u.out.toLocaleString()}\n캐시에서 다시 읽은 것 ${u.cache.toLocaleString()} (값이 훨씬 쌈)` }, `토큰 ${short(u.in + u.out)}`) : null;
+const nice = (m) => (m || '').replace(/^claude-/, '').replace(/-(\d+)-(\d+).*/, ' $1.$2');
+const noTag = (s) => (s || '').replace(/^\s*#\d+\s*/, '');
+
+function picker(role, key, list) {
+  const cur = want[role.id]?.[key] ?? role[key];
+  const s = el('select', { 'aria-label': `${role.label} ${key === 'model' ? '모델' : 'effort'}` },
+    [...new Set([...(role[key] ? [role[key]] : key === 'effort' ? [''] : []), ...list])].map((v) => el('option', { value: v, selected: v === cur }, v === 'inherit' ? 'PM과 같게' : v || '기본값')));
+  s.onchange = () => {
+    const w = (want[role.id] ??= {});
+    if (s.value === role[key]) delete w[key]; else w[key] = s.value;
+    copyBar();
+  };
+  return s;
+}
+function copyBar() {
+  const lines = Object.entries(want).flatMap(([id, w]) => { const p = Object.entries(w).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`); return p.length ? [`${label(id)}(${id}) 역할을 ${p.join(' ')} 로 바꿔줘`] : []; });
+  $('#copy').hidden = !lines.length;
+  $('#copy code').textContent = lines.join('\n');
+  $('#copy button').textContent = '복사해서 PM에게 붙여 넣기';
+}
+$('#copy button').onclick = async () => {
+  const code = $('#copy code');
+  try { await navigator.clipboard.writeText(code.textContent); }
+  catch { getSelection().selectAllChildren(code); document.execCommand('copy'); }
+  $('#copy button').textContent = '복사했습니다';
+};
+
+function roleCard(r) {
+  const w = r.working[0];
+  return el('div', { className: 'role' + (w ? ' on' : '') },
+    el('div', { className: 'top' }, el('h2', {}, r.label), w ? live(w.t) : tokens(r.tokens)),
+    el('div', { className: 'now' + (w ? '' : ' dim') }, w ? r.working.map((x) => el('div', {}, x.id ? `#${x.id} ` : '', noTag(x.title))) : '쉬는 중'),
+    r.guest ? el('span', { className: 'dim small' }, '팀에 없는 에이전트나 다른 탭') : el('div', { className: 'set' }, picker(r, 'model', MODELS), picker(r, 'effort', EFFORTS)));
+}
+function pmCard() {
+  const c = D.counts, review = D.tasks.filter((t) => t.phase === 'review');
+  return el('div', { className: 'role' },
+    el('div', { className: 'top' }, el('h2', {}, 'PM'), tokens(D.pm.tokens)),
+    el('div', { className: 'now' }, review.length ? review.map((t) => el('div', {}, `#${t.id} 보고 확인할 차례`)) : c.hold ? el('span', { className: 'ask' }, `대답을 기다리는 일 ${c.hold}개`) : el('span', { className: 'dim' }, '언제든 말을 걸 수 있습니다')),
+    el('span', { className: 'dim small' }, D.pm.model ? `${nice(D.pm.model)}, ${D.pm.effort ?? ''}` : '지금 대화의 모델'));
+}
+function taskCard(t) {
+  const tail = t.status === 'done' ? el('div', { className: 'dim small' }, t.result)
+    : t.status === 'hold' ? el('div', { className: 'ask' }, t.question)
+    : t.status === 'doing' ? el('div', { className: 'small' }, t.phase === 'lost' ? el('span', { className: 'bad' }, `${label(t.who)}: 끊겼습니다`) : t.phase === 'review' ? el('span', { className: 'ok' }, `${label(t.who)}: 보고 옴, PM이 확인할 차례`) : [el('span', { className: 'ok' }, label(t.who)), ' ', live(t.t)])
+    : null;
+  return details('t' + t.id, 'task', [el('span', { className: 'dim num' }, `#${t.id} `), t.title, tail], t.said && `내가 한 말\n${t.said}`);
+}
+const opened = new Set();
+function details(key, cls, head, full) {
+  if (!full) return el('div', { className: cls }, el('summary', { style: 'cursor:default' }, head));
+  const d = el('details', { className: cls, open: opened.has(key) }, el('summary', {}, head), el('div', { className: 'full small' }, full));
+  d.ontoggle = () => (d.open ? opened.add(key) : opened.delete(key));
+  return d;
+}
+function logRow(e) {
+  const [a, b] = { add: ['나', 'PM'], handoff: [label(e.from), label(e.role)], report: [label(e.role), 'PM'], lost: [label(e.role), 'PM'], hold: ['PM', '나'], done: ['PM', '완료'] }[e.e];
+  const what = { report: (e.text || '').split('\n')[0], lost: '끊김: ' + e.text, hold: '물어봄: ' + e.text, done: noTag(e.title) + (e.text ? ` · ${e.text}` : '') }[e.e] ?? noTag(e.title);
+  return details(`${e.t}${e.e}${e.id}`, 'row', [el('span', { className: 'dim num' }, clock(e.t)), el('span', {}, `${a} → ${b}`), el('span', { className: 'what' + (e.e === 'lost' ? ' bad' : e.e === 'hold' ? ' ask' : '') }, e.id ? el('span', { className: 'dim num' }, `#${e.id} `) : null, what)], e.text);
+}
+function teamView() {
+  const tr = (...c) => el('tr', {}, c.map((x) => el('td', {}, x || el('span', { className: 'dim' }, '없음'))));
+  return [
+    el('section', {}, el('h2', {}, '역할'), el('div', { className: 'wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['역할', '하는 일', '모델', 'effort', '도구', '항상 넣는 스킬', '토큰'].map((x) => el('th', {}, x)))),
+      el('tbody', {}, D.roles.filter((r) => !r.guest).map((r) => tr(el('b', {}, r.label), r.desc, r.model === 'inherit' ? 'PM과 같게' : r.model, r.effort || '기본값', r.tools || '전부', r.skills, r.tokens && short(r.tokens.in + r.tokens.out))))))),
+    el('section', {}, el('h2', {}, '토큰을 줄이는 설정'), el('ul', {}, D.limits.parallel && el('li', {}, `동시에 ${D.limits.parallel}명까지만 일합니다`), el('li', {}, '이 상황판의 기록은 훅이 해서 토큰이 들지 않습니다'), D.saving.map((s) => el('li', {}, s)))),
+    el('section', {}, el('h2', {}, '쓰는 법'), el('ul', {},
+      el('li', {}, el('code', {}, '/pm'), ' 을 치면 그 탭이 PM이 됩니다. 하고 싶은 일을 그냥 말하면 됩니다.'),
+      el('li', {}, '에이전트가 일하는 동안에도 PM에게 계속 말할 수 있습니다.'),
+      el('li', {}, '모델이나 effort는 “검사를 haiku로 바꿔줘”처럼 말하거나, 상황 화면에서 골라 복사합니다.'),
+      el('li', {}, '대화가 길어지면 ', el('code', {}, '/clear'), ' 하고 다시 ', el('code', {}, '/pm'), ' 을 칩니다. 할 일은 그대로 남아 있습니다.'))),
+  ];
+}
+window.board = (d) => {
+  const key = JSON.stringify({ ...d, at: 0 });
+  if (key === seen || document.activeElement?.tagName === 'SELECT') return; // 고르는 중에는 다시 그리지 않는다
+  seen = key; D = d;
+  for (const r of d.roles) for (const k in want[r.id] ?? {}) if (want[r.id][k] === r[k]) delete want[r.id][k]; // PM이 바꿨으면 지운다
+  document.title = (d.counts.hold ? `(${d.counts.hold}) ` : '') + d.name + ' 상황판';
+  $('#name').textContent = d.name; $('#goal').textContent = d.goal;
+  $('#empty').hidden = d.log.length > 0;
+  const top = [...document.querySelectorAll('.list')].map((n) => n.scrollTop);
+  $('#roles').replaceChildren(pmCard(), ...d.roles.map(roleCard));
+  $('#queue').replaceChildren(...COLS.map(([s, name]) => {
+    const some = d.tasks.filter((t) => t.status === s);
+    return el('div', { className: `col ${some.length ? s : ''}` }, el('div', { className: 'top' }, el('h2', {}, name), el('span', { className: 'dim num' }, String(d.counts[s]))),
+      el('div', { className: 'list' }, some.length ? some.map(taskCard) : el('div', { className: 'none dim small' }, '없음')));
+  }));
+  document.querySelectorAll('.list').forEach((n, i) => { n.scrollTop = top[i] ?? 0; });
+  $('#log').replaceChildren(...(d.log.length ? d.log.map(logRow) : [el('div', { className: 'row dim' }, '아직 없음')]));
+  $('#team').replaceChildren(...teamView());
+  show(); copyBar();
+};
+let tab = location.hash === '#team' ? 'team' : 'now';
+function show() {
+  for (const t of ['now', 'team']) { $('#' + t).hidden = !D || tab !== t; $('#tab-' + t).setAttribute('aria-pressed', tab === t); }
+}
+for (const t of ['now', 'team']) $('#tab-' + t).onclick = () => { tab = t; history.replaceState(null, '', '#' + t); show(); };
+function load() {
+  const s = document.createElement('script');
+  s.src = 'board-data.js?' + Date.now();
+  s.onload = s.onerror = () => s.remove();
+  document.head.append(s);
+}
+load(); setInterval(load, 2000);
+setInterval(() => document.querySelectorAll('[data-since]').forEach((n) => { n.textContent = since(+n.dataset.since); }), 10000);
+</script>
+</body>
+</html>
